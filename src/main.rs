@@ -1,6 +1,8 @@
 mod docx;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+mod menu;
 
 use docx::Doc;
 use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily, FontId, Key, KeyboardShortcut, Modifiers};
@@ -46,6 +48,27 @@ impl Loaded {
     }
 }
 
+/// A command from the menu bar, a keyboard shortcut or the toolbar.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Action {
+    Open,
+    Save,
+    SaveAs,
+    Close,
+    Larger,
+    Smaller,
+    ActualSize,
+    Serif,
+    Sans,
+    // Edit commands; the menu turns these into egui input events.
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+}
+
 /// Result of a file dialog running in the background.
 enum DialogDone {
     Open(PathBuf),
@@ -68,6 +91,10 @@ struct App {
     title: String,
     /// Set while a file dialog is open; its result arrives on this channel.
     dialog: Option<mpsc::Receiver<DialogDone>>,
+    /// Commands chosen in the menu bar, waiting to be run.
+    actions: Vec<Action>,
+    #[cfg(target_os = "macos")]
+    menu: menu::MenuBar,
 }
 
 impl App {
@@ -93,6 +120,9 @@ impl App {
             allow_close: false,
             title: String::new(),
             dialog: None,
+            actions: Vec::new(),
+            #[cfg(target_os = "macos")]
+            menu: menu::MenuBar::install(&cc.egui_ctx),
         };
         if let Some(p) = initial {
             app.open(p);
@@ -199,37 +229,49 @@ impl App {
         }
     }
 
+    fn run(&mut self, ctx: &egui::Context, action: Action) {
+        match action {
+            Action::Open => self.open_dialog(ctx),
+            Action::Save => {
+                self.save();
+            }
+            Action::SaveAs => self.save_as_dialog(ctx),
+            Action::Close => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Action::Larger => self.font_size = (self.font_size + 2.0).min(MAX_SIZE),
+            Action::Smaller => self.font_size = (self.font_size - 2.0).max(MIN_SIZE),
+            Action::ActualSize => self.font_size = DEFAULT_SIZE,
+            Action::Serif => self.serif = true,
+            Action::Sans => self.serif = false,
+            // Delivered to the text fields as input events.
+            Action::Undo | Action::Redo | Action::Cut | Action::Copy | Action::Paste | Action::SelectAll => {}
+        }
+    }
+
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        // Shortcuts normally arrive through the menu bar; these catch the
+        // variants it does not (e.g. ⌘+ on layouts without an "=" key).
         let cmd = |k| KeyboardShortcut::new(Modifiers::COMMAND, k);
         let cmd_shift = |k| KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, k);
-        let (open, save_as, save, bigger, smaller, reset) = ctx.input_mut(|i| {
-            (
-                i.consume_shortcut(&cmd(Key::O)),
-                i.consume_shortcut(&cmd_shift(Key::S)),
-                i.consume_shortcut(&cmd(Key::S)),
-                i.consume_shortcut(&cmd(Key::Plus))
-                    || i.consume_shortcut(&cmd(Key::Equals))
-                    || i.consume_shortcut(&cmd_shift(Key::Equals)),
-                i.consume_shortcut(&cmd(Key::Minus)),
-                i.consume_shortcut(&cmd(Key::Num0)),
-            )
+        let shortcuts = [
+            (cmd_shift(Key::S), Action::SaveAs),
+            (cmd(Key::S), Action::Save),
+            (cmd(Key::O), Action::Open),
+            (cmd(Key::Plus), Action::Larger),
+            (cmd(Key::Equals), Action::Larger),
+            (cmd_shift(Key::Equals), Action::Larger),
+            (cmd(Key::Minus), Action::Smaller),
+            (cmd(Key::Num0), Action::ActualSize),
+        ];
+        let mut actions = std::mem::take(&mut self.actions);
+        ctx.input_mut(|i| {
+            for (shortcut, action) in shortcuts {
+                if i.consume_shortcut(&shortcut) {
+                    actions.push(action);
+                }
+            }
         });
-        if open {
-            self.open_dialog(ctx);
-        }
-        if save_as {
-            self.save_as_dialog(ctx);
-        } else if save {
-            self.save();
-        }
-        if bigger {
-            self.font_size = (self.font_size + 2.0).min(MAX_SIZE);
-        }
-        if smaller {
-            self.font_size = (self.font_size - 2.0).max(MIN_SIZE);
-        }
-        if reset {
-            self.font_size = DEFAULT_SIZE;
+        for action in actions {
+            self.run(ctx, action);
         }
 
         #[allow(unused_mut)]
@@ -264,11 +306,11 @@ impl App {
             }
             ui.separator();
             if ui.button("A−").on_hover_text("Smaller text (⌘−)").clicked() {
-                self.font_size = (self.font_size - 2.0).max(MIN_SIZE);
+                self.run(ui.ctx(), Action::Smaller);
             }
             ui.label(format!("{:.0}", self.font_size));
             if ui.button("A+").on_hover_text("Larger text (⌘+)").clicked() {
-                self.font_size = (self.font_size + 2.0).min(MAX_SIZE);
+                self.run(ui.ctx(), Action::Larger);
             }
             ui.separator();
             ui.selectable_value(&mut self.serif, true, "Serif");
@@ -378,8 +420,16 @@ impl App {
 }
 
 impl eframe::App for App {
+    #[cfg(target_os = "macos")]
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        let actions = self.menu.take_actions(raw_input);
+        self.actions.extend(actions);
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_dialog();
+        #[cfg(target_os = "macos")]
+        self.menu.sync(self.file.is_some(), self.serif);
         self.handle_shortcuts(ctx);
 
         let title = match &self.file {

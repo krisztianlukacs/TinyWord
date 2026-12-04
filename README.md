@@ -12,6 +12,7 @@ and don't want to keep multi‑gigabyte office suites installed just to read it.
 - **Formatting is preserved.** On save, only the text you changed is rewritten; every other byte of the
   document — styles, images, tables, headers — is copied unchanged.
 - **Small.** ~5 MB app, starts instantly.
+- Native macOS menu bar with the usual shortcuts.
 - Opens files by double‑click / *Open With* in Finder, drag and drop, or ⌘O.
 
 It is intentionally *not* a word processor: there is no formatting, no layout, and no page view.
@@ -42,6 +43,10 @@ To make TinyWord the default app for `.docx` files: select any `.docx` in Finder
 | ⇧⌘S | Save As |
 | ⌘+ / ⌘− | Larger / smaller text |
 | ⌘0 | Reset text size |
+| ⌃⌘F | Enter / exit full screen |
+| ⌘W / ⌘Q | Close (asks to save unsaved changes) |
+
+All commands are also available in the menu bar (File, Edit, View, Window).
 
 ## How editing works
 

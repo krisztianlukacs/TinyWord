@@ -5,6 +5,8 @@ All notable changes to TinyWord are listed here, newest first.
 ## Unreleased
 
 ### Added
+- Light, dark and auto (follow the system) themes, selectable from the toolbar
+  and View › Theme, remembered between launches. (2026-12-09)
 - Ctrl+Shift+Up / Ctrl+Shift+Down make the text larger / smaller, in addition
   to ⌘+ / ⌘−. (2026-12-09)
 - Native macOS menu bar with the usual shortcuts. (2026-12-04)

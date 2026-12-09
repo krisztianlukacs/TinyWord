@@ -6,7 +6,7 @@
 //! paste, undo, ...) are turned into the egui input events the focused text
 //! field expects.
 
-use eframe::egui;
+use eframe::egui::{self, ThemePreference};
 use muda::accelerator::{Accelerator, Code, Modifiers as M};
 use muda::{AboutMetadata, CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use crate::Action;
@@ -23,6 +23,9 @@ const ACTIONS: &[(&str, Action)] = &[
     ("actual_size", Action::ActualSize),
     ("serif", Action::Serif),
     ("sans", Action::Sans),
+    ("theme_light", Action::ThemeLight),
+    ("theme_dark", Action::ThemeDark),
+    ("theme_auto", Action::ThemeAuto),
     ("undo", Action::Undo),
     ("redo", Action::Redo),
     ("cut", Action::Cut),
@@ -37,9 +40,11 @@ pub struct MenuBar {
     save_as: MenuItem,
     serif: CheckMenuItem,
     sans: CheckMenuItem,
+    /// Light, dark, auto.
+    themes: [(ThemePreference, CheckMenuItem); 3],
     events: mpsc::Receiver<Action>,
     /// Last state pushed to the menu items, to avoid redundant updates.
-    state: Option<(bool, bool)>,
+    state: Option<(bool, bool, ThemePreference)>,
 }
 
 fn item(id: &str, text: &str, accel: Option<(Option<M>, Code)>) -> MenuItem {
@@ -111,6 +116,14 @@ impl MenuBar {
 
         let serif = CheckMenuItem::with_id("serif", "Serif Font", true, true, None);
         let sans = CheckMenuItem::with_id("sans", "Sans-serif Font", true, false, None);
+        let theme = |id, text, checked| CheckMenuItem::with_id(id, text, true, checked, None);
+        let themes = [
+            (ThemePreference::Light, theme("theme_light", "Light", false)),
+            (ThemePreference::Dark, theme("theme_dark", "Dark", false)),
+            (ThemePreference::System, theme("theme_auto", "Auto", true)),
+        ];
+        let theme_menu =
+            Submenu::with_items("Theme", true, &[&themes[0].1, &themes[1].1, &themes[2].1]).expect("menu");
         let view_menu = Submenu::with_items(
             "View",
             true,
@@ -121,6 +134,8 @@ impl MenuBar {
                 &PredefinedMenuItem::separator(),
                 &serif,
                 &sans,
+                &PredefinedMenuItem::separator(),
+                &theme_menu,
                 &PredefinedMenuItem::separator(),
                 &PredefinedMenuItem::fullscreen(Some("Enter Full Screen")),
             ],
@@ -152,15 +167,18 @@ impl MenuBar {
             }
         }));
 
-        MenuBar { _menu: menu, save, save_as, serif, sans, events: rx, state: None }
+        MenuBar { _menu: menu, save, save_as, serif, sans, themes, events: rx, state: None }
     }
 
     /// Keep enabled/checked states in sync with the app.
-    pub fn sync(&mut self, has_file: bool, serif: bool) {
-        if self.state == Some((has_file, serif)) {
+    pub fn sync(&mut self, has_file: bool, serif: bool, theme: ThemePreference) {
+        if self.state == Some((has_file, serif, theme)) {
             return;
         }
-        self.state = Some((has_file, serif));
+        self.state = Some((has_file, serif, theme));
+        for (value, item) in &self.themes {
+            item.set_checked(*value == theme);
+        }
         self.save.set_enabled(has_file);
         self.save_as.set_enabled(has_file);
         self.serif.set_checked(serif);

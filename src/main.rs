@@ -5,7 +5,9 @@ mod macos;
 mod menu;
 
 use docx::Doc;
-use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily, FontId, Key, KeyboardShortcut, Modifiers};
+use eframe::egui::{
+    self, Color32, FontData, FontDefinitions, FontFamily, FontId, Key, KeyboardShortcut, Modifiers, ThemePreference,
+};
 use std::path::PathBuf;
 use std::sync::{mpsc, Arc};
 
@@ -60,6 +62,9 @@ pub enum Action {
     ActualSize,
     Serif,
     Sans,
+    ThemeLight,
+    ThemeDark,
+    ThemeAuto,
     // Edit commands; the menu turns these into egui input events.
     Undo,
     Redo,
@@ -89,6 +94,8 @@ struct App {
     pending: Option<Pending>,
     allow_close: bool,
     title: String,
+    /// Theme last pushed to the window (title bar); the theme itself lives in egui.
+    window_theme: Option<ThemePreference>,
     /// Set while a file dialog is open; its result arrives on this channel.
     dialog: Option<mpsc::Receiver<DialogDone>>,
     /// Commands chosen in the menu bar, waiting to be run.
@@ -110,6 +117,11 @@ impl App {
             .unwrap_or(DEFAULT_SIZE)
             .clamp(MIN_SIZE, MAX_SIZE);
         let serif = get("serif").map(|s| s == "1").unwrap_or(true);
+        cc.egui_ctx.set_theme(match get("theme").as_deref() {
+            Some("light") => ThemePreference::Light,
+            Some("dark") => ThemePreference::Dark,
+            _ => ThemePreference::System,
+        });
 
         let mut app = App {
             file: None,
@@ -119,6 +131,7 @@ impl App {
             pending: None,
             allow_close: false,
             title: String::new(),
+            window_theme: None,
             dialog: None,
             actions: Vec::new(),
             #[cfg(target_os = "macos")]
@@ -242,6 +255,9 @@ impl App {
             Action::ActualSize => self.font_size = DEFAULT_SIZE,
             Action::Serif => self.serif = true,
             Action::Sans => self.serif = false,
+            Action::ThemeLight => ctx.set_theme(ThemePreference::Light),
+            Action::ThemeDark => ctx.set_theme(ThemePreference::Dark),
+            Action::ThemeAuto => ctx.set_theme(ThemePreference::System),
             // Delivered to the text fields as input events.
             Action::Undo | Action::Redo | Action::Cut | Action::Copy | Action::Paste | Action::SelectAll => {}
         }
@@ -318,6 +334,16 @@ impl App {
             ui.separator();
             ui.selectable_value(&mut self.serif, true, "Serif");
             ui.selectable_value(&mut self.serif, false, "Sans");
+            ui.separator();
+            let mut theme = ui.ctx().options(|o| o.theme_preference);
+            for (value, label, hint) in [
+                (ThemePreference::Light, "Light", "Light theme"),
+                (ThemePreference::Dark, "Dark", "Dark theme"),
+                (ThemePreference::System, "Auto", "Follow the system appearance"),
+            ] {
+                ui.selectable_value(&mut theme, value, label).on_hover_text(hint);
+            }
+            ui.ctx().set_theme(theme);
             ui.separator();
             ui.label(egui::RichText::new(&self.status).weak());
         });
@@ -432,8 +458,19 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_dialog();
         #[cfg(target_os = "macos")]
-        self.menu.sync(self.file.is_some(), self.serif);
+        self.menu.sync(self.file.is_some(), self.serif, ctx.options(|o| o.theme_preference));
         self.handle_shortcuts(ctx);
+
+        // Make the window chrome (title bar) match the chosen theme.
+        let theme = ctx.options(|o| o.theme_preference);
+        if self.window_theme != Some(theme) {
+            self.window_theme = Some(theme);
+            ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(match theme {
+                ThemePreference::Light => egui::SystemTheme::Light,
+                ThemePreference::Dark => egui::SystemTheme::Dark,
+                ThemePreference::System => egui::SystemTheme::SystemDefault,
+            }));
+        }
 
         let title = match &self.file {
             Some(f) => format!(
@@ -460,6 +497,14 @@ impl eframe::App for App {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         storage.set_string("font_size", self.font_size.to_string());
         storage.set_string("serif", if self.serif { "1" } else { "0" }.into());
+        if let Some(theme) = self.window_theme {
+            let name = match theme {
+                ThemePreference::Light => "light",
+                ThemePreference::Dark => "dark",
+                ThemePreference::System => "auto",
+            };
+            storage.set_string("theme", name.into());
+        }
     }
 }
 
@@ -481,7 +526,7 @@ fn install_fonts(ctx: &egui::Context) {
     }
     // Slightly larger UI text for the toolbar.
     ctx.set_fonts(defs);
-    ctx.style_mut(|s| {
+    ctx.all_styles_mut(|s| {
         for (_, font) in s.text_styles.iter_mut() {
             font.size *= 1.15;
         }

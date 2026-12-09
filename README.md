@@ -8,6 +8,7 @@ and don't want to keep multi‑gigabyte office suites installed just to read it.
 - **Large, readable text.** Adjustable font size (⌘+ / ⌘− / ⌘0) that is remembered between launches,
   so you never have to change your display resolution just to read a document.
 - **Serif or sans** reading font (Georgia / Verdana).
+- **Light, dark or auto theme** (auto follows the system appearance).
 - **Fix typos in place.** Click into the text, correct it, press ⌘S.
 - **Formatting is preserved.** On save, only the text you changed is rewritten; every other byte of the
   document — styles, images, tables, headers — is copied unchanged.

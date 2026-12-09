@@ -42,6 +42,7 @@ To make TinyWord the default app for `.docx` files: select any `.docx` in Finder
 | ⌘S | Save |
 | ⇧⌘S | Save As |
 | ⌘+ / ⌘− | Larger / smaller text |
+| ⌃⇧↑ / ⌃⇧↓ | Larger / smaller text |
 | ⌘0 | Reset text size |
 | ⌃⌘F | Enter / exit full screen |
 | ⌘W / ⌘Q | Close (asks to save unsaved changes) |

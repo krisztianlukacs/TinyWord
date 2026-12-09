@@ -252,6 +252,7 @@ impl App {
         // variants it does not (e.g. ⌘+ on layouts without an "=" key).
         let cmd = |k| KeyboardShortcut::new(Modifiers::COMMAND, k);
         let cmd_shift = |k| KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, k);
+        let ctrl_shift = |k| KeyboardShortcut::new(Modifiers::CTRL | Modifiers::SHIFT, k);
         let shortcuts = [
             (cmd_shift(Key::S), Action::SaveAs),
             (cmd(Key::S), Action::Save),
@@ -260,6 +261,8 @@ impl App {
             (cmd(Key::Equals), Action::Larger),
             (cmd_shift(Key::Equals), Action::Larger),
             (cmd(Key::Minus), Action::Smaller),
+            (ctrl_shift(Key::ArrowUp), Action::Larger),
+            (ctrl_shift(Key::ArrowDown), Action::Smaller),
             (cmd(Key::Num0), Action::ActualSize),
         ];
         let mut actions = std::mem::take(&mut self.actions);
